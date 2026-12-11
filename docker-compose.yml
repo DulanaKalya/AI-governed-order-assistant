@@ -69,13 +69,29 @@ services:
       - keycloak
       - spire-agent
       - opa
+
   
+  app-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: shopease
+      AGENT_APP_DB_PASSWORD: ${AGENT_APP_DB_PASSWORD}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD}
+    volumes:
+      - app-db-data:/var/lib/postgresql/data
+      - ./data-governance/init_db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shopease"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
-
-
-
+  
 volumes:
   keycloak-data:
   spire-server-data:
   spire-agent-data:
   spire-socket:
+  app-db-data:
