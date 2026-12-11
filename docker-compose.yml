@@ -89,9 +89,87 @@ services:
       retries: 10
 
   
+  om-mysql:
+    image: mysql:8.0.34
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: openmetadata_db
+    volumes:
+      - om-mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  
+  om-elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.4
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    mem_limit: 1.5g
+    volumes:
+      - om-elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -sf http://localhost:9200/_cluster/health || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+
+  om-migrate:
+    image: docker.getcollate.io/openmetadata/server:1.5.11
+    command: ["./bootstrap/openmetadata-ops.sh", "migrate"]
+    depends_on:
+      om-mysql:
+        condition: service_healthy
+      om-elasticsearch:
+        condition: service_healthy
+    environment:
+      DB_DRIVER_CLASS: com.mysql.cj.jdbc.Driver
+      DB_SCHEME: mysql
+      DB_USER: root
+      DB_USER_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      DB_HOST: om-mysql
+      DB_PORT: 3306
+      OM_DATABASE: openmetadata_db
+      ELASTICSEARCH_HOST: om-elasticsearch
+      ELASTICSEARCH_PORT: 9200
+      ELASTICSEARCH_SCHEME: http
+
+
+  openmetadata-server:
+    image: docker.getcollate.io/openmetadata/server:1.5.11
+    depends_on:
+      om-migrate:
+        condition: service_completed_successfully
+    environment:
+      DB_DRIVER_CLASS: com.mysql.cj.jdbc.Driver
+      DB_SCHEME: mysql
+      DB_USER: root
+      DB_USER_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      DB_HOST: om-mysql
+      DB_PORT: 3306
+      OM_DATABASE: openmetadata_db
+      ELASTICSEARCH_HOST: om-elasticsearch
+      ELASTICSEARCH_PORT: 9200
+      ELASTICSEARCH_SCHEME: http
+      AUTHORIZER_INIT_PII_MASKING: "true"
+    ports:
+      - "127.0.0.1:8585:8585"
+
+
+
 volumes:
   keycloak-data:
   spire-server-data:
   spire-agent-data:
   spire-socket:
   app-db-data:
+  om-mysql-data:
+  om-elasticsearch-data:
