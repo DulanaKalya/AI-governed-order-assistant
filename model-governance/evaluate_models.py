@@ -247,7 +247,19 @@ def candidate_versions(client):
     return [versions[alias] for alias in sorted(versions)]
 
 
-def evaluate_version(client, version, dataset):
+def evaluate_version(
+    client,
+    version,
+    dataset,
+    publish_latest=True,
+    evaluation_type="approval"
+):
+    """Evaluate one registered version and return the MLflow run ID.
+
+    publish_latest=False records the run without replacing the version's
+    last_eval_run_id, so monitoring never overwrites the evidence a human
+    approved.
+    """
 
     tags = version.tags
     provider = tags["provider"]
@@ -257,12 +269,15 @@ def evaluate_version(client, version, dataset):
     print(f"\nEvaluating {model_id}")
     print(f"Registry version: {version.version}\n")
 
-    with mlflow.start_run(run_name=f"{alias}-evaluation") as run:
+    with mlflow.start_run(
+        run_name=f"{alias}-{evaluation_type}"
+    ) as run:
 
         mlflow.set_tags({
             "registered_model": MODEL_NAME,
             "registry_version": version.version,
-            "version_alias": alias
+            "version_alias": alias,
+            "evaluation_type": evaluation_type
         })
 
         mlflow.log_params({
@@ -304,17 +319,21 @@ def evaluate_version(client, version, dataset):
         mlflow.log_artifact(str(DATASET_PATH))
         mlflow.log_text(SYSTEM_PROMPT, "system_prompt.txt")
 
-    client.set_model_version_tag(
-        MODEL_NAME, version.version, "last_eval_run_id", run.info.run_id
-    )
-    client.set_model_version_tag(
-        MODEL_NAME, version.version, "last_eval_suite_version", SUITE_VERSION
-    )
+    if publish_latest:
+        client.set_model_version_tag(
+            MODEL_NAME, version.version, "last_eval_run_id", run.info.run_id
+        )
+        client.set_model_version_tag(
+            MODEL_NAME, version.version, "last_eval_suite_version",
+            SUITE_VERSION
+        )
 
     print(f"\nEvaluation run: {run.info.run_id}")
 
     for name, value in metrics.items():
         print(f"  {name}: {value:.3f}")
+
+    return run.info.run_id
 
 
 def main():

@@ -7,6 +7,7 @@ inference is blocked and the LLM is never called.
 """
 
 import os
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -25,6 +26,11 @@ ALLOWED_MODELS = {
     ("groq", "openai/gpt-oss-20b"),
     ("openai", "gpt-4o-mini")
 }
+
+# Evidence must be refreshed by monitor_model.py at least this often.
+MAX_EVALUATION_AGE_HOURS = 48
+MAX_EVALUATION_AGE = timedelta(hours=MAX_EVALUATION_AGE_HOURS)
+CLOCK_SKEW = timedelta(minutes=5)
 
 REQUEST_TIMEOUT = 5
 MAX_PAGES = 20
@@ -137,7 +143,52 @@ def check_runtime_approval(version):
     if (tags.get("provider"), tags.get("model_id")) not in ALLOWED_MODELS:
         reasons.append("model provider or model ID is not allowed")
 
+    reasons.extend(check_monitoring(tags))
+
     return reasons
+
+
+def parse_utc(value):
+
+    try:
+        timestamp = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+    return timestamp if timestamp.tzinfo else None
+
+
+def check_monitoring(tags, now=None):
+    """Block models whose monitoring failed, is running or is stale."""
+
+    monitor_status = tags.get("monitor_status", "not_run")
+
+    if monitor_status not in {"not_run", "passed"}:
+        return [f"model monitoring is {monitor_status}"]
+
+    # Newly approved models count from the approval; monitored ones from
+    # their last successful check.
+    if monitor_status == "passed":
+        checked_at = parse_utc(tags.get("monitor_checked_at"))
+    else:
+        checked_at = parse_utc(tags.get("approved_at"))
+
+    if checked_at is None:
+        return ["evaluation timestamp is missing or invalid"]
+
+    now = now or datetime.now(timezone.utc)
+    age = now - checked_at
+
+    if age < -CLOCK_SKEW:
+        return ["evaluation timestamp is in the future"]
+
+    if age > MAX_EVALUATION_AGE:
+        return [
+            f"evaluation evidence is older than "
+            f"{MAX_EVALUATION_AGE_HOURS} hours"
+        ]
+
+    return []
 
 
 def get_approved_model():
@@ -175,6 +226,8 @@ def get_approved_model():
         "approval_status": tags["approval_status"],
         "approved_by": tags["approved_by"],
         "approved_at": tags.get("approved_at"),
+        "monitor_status": tags.get("monitor_status", "not_run"),
+        "monitor_checked_at": tags.get("monitor_checked_at"),
         "evaluation_run_id": tags["approved_eval_run_id"]
     }
 

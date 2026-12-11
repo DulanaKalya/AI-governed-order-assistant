@@ -22,7 +22,9 @@ AGENT_CODE_PATH = Path(__file__).resolve().parent.parent / "agent"
 
 
 # Stages are deprecated in MLflow but intentionally used with MLflow 2.16.
-warnings.filterwarnings("ignore", category=FutureWarning, module="mlflow")
+warnings.filterwarnings(
+    "ignore", message=".*Model registry stages", category=FutureWarning
+)
 
 class LLMProxyModel(mlflow.pyfunc.PythonModel):
     """Executable wrapper around an externally hosted LLM.

@@ -21,7 +21,9 @@ from mlflow.tracking import MlflowClient
 POLICY_PATH = Path(__file__).with_name("approval_policy.yaml")
 
 # Stages are deprecated in MLflow but intentionally used with MLflow 2.16.
-warnings.filterwarnings("ignore", category=FutureWarning, module="mlflow")
+warnings.filterwarnings(
+    "ignore", message=".*Model registry stages", category=FutureWarning
+)
 
 # Metrics that must be at or above their threshold: (metric, policy key)
 MINIMUM_METRICS = [
@@ -39,6 +41,16 @@ def load_policy():
         return yaml.safe_load(file)
 
 
+def parse_timestamp(value):
+
+    try:
+        timestamp = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+    return timestamp if timestamp.tzinfo else None
+
+
 def metric_value(metrics, name):
 
     value = metrics.get(name)
@@ -49,8 +61,12 @@ def metric_value(metrics, name):
     return value
 
 
-def check_model(client, version, policy):
-    """Return (eligible, reasons, metrics) for one model version."""
+def check_model(client, version, policy, evaluation_run_id=None):
+    """Return (eligible, reasons, metrics) for one model version.
+
+    evaluation_run_id checks a specific run (used by monitoring) instead of
+    the version's last_eval_run_id.
+    """
 
     reasons = []
     metrics = {}
@@ -58,7 +74,7 @@ def check_model(client, version, policy):
     if version.status != "READY":
         return False, ["Model version is not ready"], metrics
 
-    run_id = version.tags.get("last_eval_run_id")
+    run_id = evaluation_run_id or version.tags.get("last_eval_run_id")
 
     if not run_id:
         return False, ["No evaluation evidence found"], metrics
@@ -74,6 +90,19 @@ def check_model(client, version, policy):
 
     if run.info.status != "FINISHED":
         reasons.append("Evaluation did not finish successfully")
+
+    # After a revocation, the evidence the model held before it failed
+    # monitoring must not be reused: require a new evaluation.
+    revoked_at = parse_timestamp(version.tags.get("revoked_at"))
+
+    if version.tags.get("approval_status") == "revoked" and (
+        revoked_at is None
+        or run.info.start_time / 1000 <= revoked_at.timestamp()
+    ):
+        reasons.append(
+            "Approval was revoked: run evaluate_models.py again "
+            "before reapproval"
+        )
 
     experiment = client.get_experiment_by_name(
         evaluation["experiment_name"]
@@ -220,22 +249,30 @@ def approve(client, policy, version_number, reviewer):
         print("\nPromotion denied by governance policy.")
         sys.exit(1)
 
-    if version.current_stage == "Production":
-        print(f"\nVersion {version.version} is already in Production.")
+    already_production = version.current_stage == "Production"
+
+    if (
+        already_production
+        and version.tags.get("approval_status") == "approved"
+    ):
+        print(f"\nVersion {version.version} is already approved in Production.")
         return
 
-    previous = [
-        item for item in client.get_latest_versions(
+    previous = []
+
+    # A revoked Production version is reapproved in place.
+    if not already_production:
+
+        previous = client.get_latest_versions(
             model_name, stages=["Production"]
         )
-    ]
 
-    client.transition_model_version_stage(
-        name=model_name,
-        version=version.version,
-        stage="Production",
-        archive_existing_versions=True
-    )
+        client.transition_model_version_stage(
+            name=model_name,
+            version=version.version,
+            stage="Production",
+            archive_existing_versions=True
+        )
 
     approval_tags = {
         "approval_status": "approved",
@@ -245,6 +282,7 @@ def approve(client, policy, version_number, reviewer):
         ),
         "approved_eval_run_id": version.tags["last_eval_run_id"],
         "approval_policy_version": str(policy["policy_version"]),
+        "monitor_status": "not_run",
     }
 
     for key, value in approval_tags.items():
