@@ -11,6 +11,7 @@ import os
 import requests
 
 from agent.llm_client import chat
+from agent.policy_client import authorize_model
 
 MLFLOW_URL = os.getenv(
     "MLFLOW_TRACKING_URI",
@@ -178,10 +179,25 @@ def get_approved_model():
     }
 
 
-def governed_chat(prompt, system=None):
-    """Call the approved Production model; callers cannot choose a model."""
+def get_authorized_model(role, spiffe_id):
+    """Approved Production model that OPA permits for this user and workload."""
 
     model = get_approved_model()
+
+    authorize_model(
+        role=role,
+        spiffe_id=spiffe_id,
+        model=model
+    )
+
+    return model
+
+
+def governed_chat(prompt, *, role, spiffe_id, system=None):
+    """Call the approved Production model after MLflow approval and OPA
+    authorization; callers cannot choose a model."""
+
+    model = get_authorized_model(role=role, spiffe_id=spiffe_id)
 
     try:
         answer = chat(
@@ -196,4 +212,7 @@ def governed_chat(prompt, system=None):
             "LLM provider request failed"
         ) from error
 
-    return model, answer
+    return {
+        "model": model,
+        "response": answer
+    }

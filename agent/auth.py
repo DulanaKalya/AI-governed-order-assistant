@@ -39,3 +39,20 @@ def get_current_user(
         "username": claims.get("preferred_username"),
         "roles": claims.get("realm_access", {}).get("roles", [])
     }
+
+
+def get_shopease_role(user: dict) -> str:
+    """Highest-privilege ShopEase role of the user; 403 if they have none."""
+
+    roles = user["roles"]
+
+    if "admin" in roles:
+        return "admin"
+
+    if "support-rep" in roles:
+        return "support-rep"
+
+    raise HTTPException(
+        status_code=403,
+        detail="No authorized ShopEase role"
+    )
