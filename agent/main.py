@@ -1,56 +1,21 @@
 
-import jwt
-
 from fastapi import FastAPI, Depends, HTTPException
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from agent.auth import get_current_user
 from agent.workload_identity import get_workload_identity
-from agent.keycloak_auth import verify_token
 from pydantic import BaseModel, ConfigDict
 from agent.policy_client import authorize_tool
 from agent.data_governance import (
     get_governed_order,
     DataAccessDenied
 )
+from agent.model_routes import router as model_router
 
 app = FastAPI(
     title="ShopEase AI Agent",
     version="1.0.0"
 )
 
-security = HTTPBearer(auto_error=False)
-
-
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
-):
-    if credentials is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Missing access token",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
-
-    try:
-        claims = verify_token(credentials.credentials)
-
-    except jwt.PyJWKClientConnectionError:
-        raise HTTPException(
-            status_code=503,
-            detail="Identity provider unavailable"
-        )
-
-    except jwt.PyJWTError:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired access token",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
-
-    return {
-        "user_id": claims["sub"],
-        "username": claims.get("preferred_username"),
-        "roles": claims.get("realm_access", {}).get("roles", [])
-    }
+app.include_router(model_router)
 
 
 @app.get("/health")

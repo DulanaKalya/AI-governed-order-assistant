@@ -1,0 +1,199 @@
+"""Runtime model governance gateway.
+
+The agent may only call the LLM that the MLflow registry marks as the single
+approved Production version. Every check fails closed: if MLflow cannot be
+reached, returns something unexpected, or no version satisfies every rule,
+inference is blocked and the LLM is never called.
+"""
+
+import os
+
+import requests
+
+from agent.llm_client import chat
+
+MLFLOW_URL = os.getenv(
+    "MLFLOW_TRACKING_URI",
+    "http://mlflow:5000"
+).rstrip("/")
+
+MODEL_NAME = "shopease-support-model"
+APPROVAL_POLICY_VERSION = "1.0"
+
+ALLOWED_MODELS = {
+    ("groq", "openai/gpt-oss-20b"),
+    ("openai", "gpt-4o-mini")
+}
+
+REQUEST_TIMEOUT = 5
+MAX_PAGES = 20
+
+
+class ModelGovernanceError(Exception):
+    """Inference is not permitted."""
+
+
+class ModelRegistryUnavailable(ModelGovernanceError):
+    """MLflow could not be reached or returned an invalid response."""
+
+
+class ModelNotApproved(ModelGovernanceError):
+    """No model version satisfies the runtime approval rules."""
+
+
+class ModelInferenceError(Exception):
+    """The approved model's provider request failed."""
+
+
+def get_model_versions():
+
+    versions = []
+
+    params = {
+        "filter": f"name = '{MODEL_NAME}'",
+        "max_results": 100
+    }
+
+    seen_tokens = set()
+
+    try:
+        for _ in range(MAX_PAGES):
+
+            response = requests.get(
+                f"{MLFLOW_URL}/api/2.0/mlflow/model-versions/search",
+                params=params,
+                timeout=REQUEST_TIMEOUT
+            )
+
+            response.raise_for_status()
+
+            body = response.json()
+
+            page = body.get("model_versions", [])
+
+            if not isinstance(page, list):
+                raise ValueError("model_versions is not a list")
+
+            versions.extend(page)
+
+            token = body.get("next_page_token")
+
+            if not token:
+                return versions
+
+            if token in seen_tokens:
+                raise ValueError("Repeated pagination token")
+
+            seen_tokens.add(token)
+            params["page_token"] = token
+
+    except (requests.RequestException, ValueError, AttributeError) as error:
+        raise ModelRegistryUnavailable(
+            "MLflow registry is unavailable or invalid"
+        ) from error
+
+    raise ModelRegistryUnavailable(
+        "MLflow registry is unavailable or invalid"
+    )
+
+
+def version_tags(version):
+
+    tags = version.get("tags") or []
+
+    return {
+        tag.get("key"): tag.get("value")
+        for tag in tags
+        if isinstance(tag, dict)
+    }
+
+
+def check_runtime_approval(version):
+    """Return the reasons this Production version may not be used."""
+
+    tags = version_tags(version)
+    reasons = []
+
+    if version.get("status") != "READY":
+        reasons.append("model version is not ready")
+
+    if tags.get("approval_status") != "approved":
+        reasons.append("model version is not approved")
+
+    if not tags.get("approved_by"):
+        reasons.append("approval has no recorded reviewer")
+
+    if tags.get("approval_policy_version") != APPROVAL_POLICY_VERSION:
+        reasons.append("approval used a different policy version")
+
+    approved_run = tags.get("approved_eval_run_id")
+
+    if not approved_run or approved_run != tags.get("last_eval_run_id"):
+        # The model was re-evaluated after approval, and the new evaluation
+        # has not been approved.
+        reasons.append("latest evaluation is not the approved evaluation")
+
+    if (tags.get("provider"), tags.get("model_id")) not in ALLOWED_MODELS:
+        reasons.append("model provider or model ID is not allowed")
+
+    return reasons
+
+
+def get_approved_model():
+
+    production = [
+        version for version in get_model_versions()
+        if isinstance(version, dict)
+        and version.get("current_stage") == "Production"
+    ]
+
+    if not production:
+        raise ModelNotApproved("No approved production model")
+
+    if len(production) > 1:
+        raise ModelNotApproved("Multiple production models found")
+
+    version = production[0]
+
+    reasons = check_runtime_approval(version)
+
+    if reasons:
+        raise ModelNotApproved(
+            "Production model blocked: " + "; ".join(reasons)
+        )
+
+    tags = version_tags(version)
+
+    return {
+        "name": MODEL_NAME,
+        "version": version.get("version"),
+        "provider": tags["provider"],
+        "model_id": tags["model_id"],
+        "stage": version["current_stage"],
+        "risk_tier": tags.get("risk_tier"),
+        "approval_status": tags["approval_status"],
+        "approved_by": tags["approved_by"],
+        "approved_at": tags.get("approved_at"),
+        "evaluation_run_id": tags["approved_eval_run_id"]
+    }
+
+
+def governed_chat(prompt, system=None):
+    """Call the approved Production model; callers cannot choose a model."""
+
+    model = get_approved_model()
+
+    try:
+        answer = chat(
+            provider=model["provider"],
+            model_id=model["model_id"],
+            prompt=prompt,
+            system=system
+        )
+
+    except Exception as error:
+        raise ModelInferenceError(
+            "LLM provider request failed"
+        ) from error
+
+    return model, answer

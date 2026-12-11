@@ -65,6 +65,9 @@ services:
       DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD}
       OPENMETADATA_URL: http://openmetadata-server:8585/api
       OPENMETADATA_READ_TOKEN: ${OPENMETADATA_READ_TOKEN}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
     volumes:
       - spire-socket:/run/spire/sockets:ro
     ports:
@@ -75,6 +78,7 @@ services:
       - opa
       - app-db
       - openmetadata-server
+      - mlflow
 
   
   app-db:
@@ -187,6 +191,19 @@ services:
       - mlflow-data:/mlflow
     ports:
       - "127.0.0.1:5000:5000"
+
+  model-governance:
+    build:
+      context: .
+      dockerfile: model-governance/Dockerfile
+    profiles:
+      - tools
+    depends_on:
+      - mlflow
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
 
 volumes:
   keycloak-data:
