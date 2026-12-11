@@ -2,3 +2,6 @@
 .venv/
 __pycache__/
 *.pyc
+
+identity/spire/agent.conf
+identity/spire/bundle.pem

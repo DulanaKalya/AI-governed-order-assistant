@@ -21,6 +21,24 @@ services:
       - ./identity/spire/server.conf:/opt/spire/conf/server/server.conf:ro
       - spire-server-data:/opt/spire/data
 
+  
+  spire-agent:
+    image: ghcr.io/spiffe/spire-agent:1.9.0
+    command:
+      - "-config"
+      - "/opt/spire/conf/agent/agent.conf"
+    depends_on:
+      - spire-server
+    pid: host
+    volumes:
+      - ./identity/spire/agent.conf:/opt/spire/conf/agent/agent.conf:ro
+      - ./identity/spire/bundle.pem:/opt/spire/conf/agent/bundle.pem:ro
+      - spire-agent-data:/opt/spire/data
+      - spire-socket:/run/spire/sockets
+
+
 volumes:
   keycloak-data:
   spire-server-data:
+  spire-agent-data:
+  spire-socket:

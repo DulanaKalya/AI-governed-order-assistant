@@ -1,0 +1,31 @@
+
+agent {
+    data_dir = "/opt/spire/data"
+    log_level = "INFO"
+
+    server_address = "spire-server"
+    server_port = "8081"
+
+    trust_domain = "shopease.demo"
+    trust_bundle_path = "/opt/spire/conf/agent/bundle.pem"
+
+    join_token = "__JOIN_TOKEN__"
+
+    socket_path = "/run/spire/sockets/agent.sock"
+}
+
+plugins {
+    NodeAttestor "join_token" {
+        plugin_data {}
+    }
+
+    KeyManager "disk" {
+        plugin_data {
+            directory = "/opt/spire/data"
+        }
+    }
+
+    WorkloadAttestor "unix" {
+        plugin_data {}
+    }
+}
