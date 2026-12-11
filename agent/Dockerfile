@@ -5,7 +5,9 @@ WORKDIR /app
 
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONPATH=/app
 
+COPY data-governance/ingest_and_tag_pii.py data-governance/ingest_and_tag_pii.py
 COPY agent/requirements.txt agent/requirements.txt
 
 RUN pip install --no-cache-dir -r agent/requirements.txt

@@ -61,6 +61,10 @@ services:
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/shopease/protocol/openid-connect/certs
       SPIFFE_ENDPOINT_SOCKET: unix:///run/spire/sockets/agent.sock
       OPA_URL: http://opa:8181
+      AGENT_APP_DB_PASSWORD: ${AGENT_APP_DB_PASSWORD}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD}
+      OPENMETADATA_URL: http://openmetadata-server:8585/api
+      OPENMETADATA_READ_TOKEN: ${OPENMETADATA_READ_TOKEN}
     volumes:
       - spire-socket:/run/spire/sockets:ro
     ports:
@@ -69,6 +73,8 @@ services:
       - keycloak
       - spire-agent
       - opa
+      - app-db
+      - openmetadata-server
 
   
   app-db:

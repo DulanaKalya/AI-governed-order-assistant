@@ -37,3 +37,35 @@ def authorize_tool(
         raise ValueError("Invalid OPA decision")
 
     return result
+
+def authorize_data(role, spiffe_id, table, columns):
+
+    payload = {
+        "input": {
+            "subject": {
+                "role": role,
+                "spiffe_id": spiffe_id
+            },
+            "action": "read",
+            "table": table,
+            "columns": columns
+        }
+    }
+
+    response = requests.post(
+        f"{OPA_URL}/v1/data/governance/data_access/decision",
+        json=payload,
+        timeout=5
+    )
+
+    response.raise_for_status()
+
+    result = response.json()["result"]
+
+    if (
+        type(result.get("allow")) is not bool
+        or not isinstance(result.get("mask_columns"), list)
+    ):
+        raise ValueError("Invalid data governance decision")
+
+    return result
