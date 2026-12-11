@@ -12,5 +12,15 @@ services:
       - keycloak-data:/opt/keycloak/data
       - ./identity/keycloak/shopease-realm.json:/opt/keycloak/data/import/shopease-realm.json:ro
 
+  spire-server:
+    image: ghcr.io/spiffe/spire-server:1.9.0
+    command:
+      - "-config"
+      - "/opt/spire/conf/server/server.conf"
+    volumes:
+      - ./identity/spire/server.conf:/opt/spire/conf/server/server.conf:ro
+      - spire-server-data:/opt/spire/data
+
 volumes:
   keycloak-data:
+  spire-server-data:
