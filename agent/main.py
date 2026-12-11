@@ -9,6 +9,7 @@ from agent.data_governance import (
     DataAccessDenied
 )
 from agent.model_routes import router as model_router
+from agent.chat_routes import router as chat_router
 
 app = FastAPI(
     title="ShopEase AI Agent",
@@ -16,6 +17,7 @@ app = FastAPI(
 )
 
 app.include_router(model_router)
+app.include_router(chat_router)
 
 
 @app.get("/health")
