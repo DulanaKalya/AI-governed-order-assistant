@@ -13,7 +13,8 @@ AUDIENCE = os.environ["KEYCLOAK_AUDIENCE"]
 
 ISSUER = f"{KEYCLOAK_URL}/realms/{REALM}"
 
-JWKS_URL = (
+JWKS_URL = os.getenv(
+    "KEYCLOAK_JWKS_URL",
     f"{ISSUER}/protocol/openid-connect/certs"
 )
 

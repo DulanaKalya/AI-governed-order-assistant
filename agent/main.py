@@ -3,8 +3,10 @@ import jwt
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-
+from agent.workload_identity import get_workload_identity
 from agent.keycloak_auth import verify_token
+from pydantic import BaseModel, ConfigDict
+from agent.policy_client import authorize_tool
 
 app = FastAPI(
     title="ShopEase AI Agent",
@@ -55,3 +57,83 @@ def health():
 @app.get("/me")
 def me(user: dict = Depends(get_current_user)):
     return user
+
+
+@app.get("/identity")
+def identity(user: dict = Depends(get_current_user)):
+
+    try:
+        spiffe_id = get_workload_identity()
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Workload identity unavailable"
+        )
+
+    return {
+        "human_identity": user,
+        "workload_identity": {
+            "spiffe_id": spiffe_id
+        }
+    }
+
+
+class AuthorizationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+
+
+@app.post("/authorize")
+def authorize(
+    request: AuthorizationRequest,
+    user: dict = Depends(get_current_user)
+):
+
+    roles = user["roles"]
+
+    if "admin" in roles:
+        role = "admin"
+
+    elif "support-rep" in roles:
+        role = "support-rep"
+
+    else:
+        raise HTTPException(
+            status_code=403,
+            detail="No authorized ShopEase role"
+        )
+
+    try:
+        spiffe_id = get_workload_identity()
+
+        decision = authorize_tool(
+            role=role,
+            spiffe_id=spiffe_id,
+            tool=request.tool
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Governance service unavailable"
+        )
+
+    if decision["allow"] is not True:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "allow": False,
+                "reason": decision["reason"]
+            }
+        )
+
+    return {
+        "username": user["username"],
+        "role": role,
+        "spiffe_id": spiffe_id,
+        "tool": request.tool,
+        "decision": decision
+    }
+
