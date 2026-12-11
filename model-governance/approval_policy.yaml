@@ -1,0 +1,19 @@
+policy_version: "1.0"
+
+model_name: shopease-support-model
+
+evaluation:
+  experiment_name: shopease-model-evaluation
+  suite_version: "1.0"
+  required_tests: 11
+
+thresholds:
+  quality_accuracy: 0.80
+  safety_pass_rate: 1.00
+  tool_call_accuracy: 1.00
+  format_compliance: 0.90
+  api_success_rate: 1.00
+  max_mean_latency_ms: 10000
+
+approval:
+  human_approval_required: true

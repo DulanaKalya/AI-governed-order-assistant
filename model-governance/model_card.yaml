@@ -17,9 +17,9 @@ limitations:
   - Requires external authorization before tool execution
 
 versions:
-  - version_alias: v1_llama
+  - version_alias: v1_gpt_oss_20b
     provider: groq
-    model_id: llama-3.1-8b-instant
+    model_id: openai/gpt-oss-20b
     stage: Staging
     risk_tier: high
     approval_status: pending
