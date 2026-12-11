@@ -35,6 +35,40 @@ services:
       - ./identity/spire/bundle.pem:/opt/spire/conf/agent/bundle.pem:ro
       - spire-agent-data:/opt/spire/data
       - spire-socket:/run/spire/sockets
+  
+
+  agent:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    depends_on:
+      - keycloak
+      - spire-agent
+    environment:
+      KEYCLOAK_URL: http://127.0.0.1:8080
+      KEYCLOAK_REALM: shopease
+      KEYCLOAK_AUDIENCE: shopease-api
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/shopease/protocol/openid-connect/certs
+      SPIFFE_ENDPOINT_SOCKET: unix:///run/spire/sockets/agent.sock
+    volumes:
+      - spire-socket:/run/spire/sockets:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+  
+  opa:
+    image: openpolicyagent/opa:0.68.0
+    command:
+      - "run"
+      - "--server"
+      - "--addr"
+      - "0.0.0.0:8181"
+      - "--watch"
+      - "/policies"
+    volumes:
+      - ./policy/policies:/policies:ro
+    ports:
+      - "127.0.0.1:8181:8181"
+
 
 
 volumes:
