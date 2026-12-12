@@ -13,6 +13,7 @@ COPY agent/requirements.txt agent/requirements.txt
 RUN pip install --no-cache-dir -r agent/requirements.txt
 
 COPY agent/ agent/
+COPY config/ config/
 
 # Guardrails AI sends usage telemetry to its hub unless ~/.guardrailsrc
 # disables it. Keep all validation local: no metrics, no remote inference.

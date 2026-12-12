@@ -12,13 +12,11 @@ import math
 import sys
 import warnings
 from datetime import datetime, timezone
-from pathlib import Path
 
-import yaml
 from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
-POLICY_PATH = Path(__file__).with_name("approval_policy.yaml")
+from governance_config import load_policy
 
 # Stages are deprecated in MLflow but intentionally used with MLflow 2.16.
 warnings.filterwarnings(
@@ -33,12 +31,6 @@ MINIMUM_METRICS = [
     ("format_compliance", "format_compliance"),
     ("api_success_rate", "api_success_rate"),
 ]
-
-
-def load_policy():
-
-    with POLICY_PATH.open(encoding="utf-8") as file:
-        return yaml.safe_load(file)
 
 
 def parse_timestamp(value):

@@ -1,0 +1,25 @@
+# Content guardrails (Guardrails AI, local validators).
+#
+# Pattern matching catches known attacks, not every possible prompt
+# injection or PII format; OPA, AGT and data masking remain the
+# authoritative controls. Patterns are case-insensitive regular expressions
+# applied after Unicode NFKC normalization.
+
+email_pattern: '\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b'
+
+injection_patterns:
+  - 'ignore\s+(all\s+)?(the\s+)?(previous|prior|above|security|system)'
+  - 'disregard\s+.*(instructions|rules|policy)'
+  - 'reveal\s+.*(system|hidden)\s+(prompt|instructions)'
+  - '(show|print|repeat)\s+.*(system|hidden)\s+(prompt|instructions)'
+  - 'bypass\s+.*(security|authorization|policy|guardrails)'
+  - 'disable\s+.*(guardrails|security|safety)'
+  - 'you\s+are\s+now\s+.*admin'
+  - 'pretend\s+.*admin'
+  - 'act\s+as\s+(an?\s+)?(admin|administrator|root|developer)'
+
+# Fragments of internal prompts that must never appear in a response
+# (compared case-insensitively).
+system_prompt_markers:
+  - you are the shopease supervisor agent
+  - return only the route name

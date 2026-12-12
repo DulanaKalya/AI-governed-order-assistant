@@ -16,17 +16,12 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from agent.audit import append_event
+from agent.config import get_config
 
 logger = logging.getLogger("shopease.audit")
 
-AUDITED_PREFIXES = (
-    "/agent/",
-    "/model/",
-    "/approvals",
-    "/ops/",
-    "/authorize",
-    "/orders/"
-)
+# Configured in config/settings.yaml (audit.audited_prefixes).
+AUDITED_PREFIXES = get_config().settings.audit.audited_prefixes
 
 
 def outcome(status_code):

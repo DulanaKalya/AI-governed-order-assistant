@@ -76,6 +76,8 @@ services:
       - shopease-observability
     volumes:
       - spire-socket:/run/spire/sockets:ro
+      # Edit config/*.yaml and restart the agent; no rebuild needed.
+      - ./config:/app/config:ro
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -222,6 +224,8 @@ services:
       - tools
     depends_on:
       - mlflow
+    volumes:
+      - ./config/model-governance:/app/config/model-governance:ro
     environment:
       MLFLOW_TRACKING_URI: http://mlflow:5000
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

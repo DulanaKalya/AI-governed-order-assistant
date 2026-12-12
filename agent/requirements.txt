@@ -12,3 +12,4 @@ langgraph==0.2.60
 guardrails-ai==0.6.7
 langfuse==4.9.0
 pytest==8.3.4
+pyyaml==6.0.4

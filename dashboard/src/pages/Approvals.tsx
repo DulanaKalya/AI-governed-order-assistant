@@ -125,7 +125,8 @@ export function ApprovalsPage({ session, onSessionEnded }: {
                           </span>
                         )}
                       </td>
-                      <td className="row-actions">
+                      <td className="actions-cell">
+                        <div className="row-actions">
                         {a.status === "pending" &&
                           (own ? (
                             <span className="muted">Needs another administrator</span>
@@ -149,6 +150,7 @@ export function ApprovalsPage({ session, onSessionEnded }: {
                               </button>
                             </>
                           ))}
+                        </div>
                       </td>
                     </tr>
                   );

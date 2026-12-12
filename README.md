@@ -19,9 +19,72 @@ All customer data is synthetic. Refunds and customer deletion are simulated.
 - **Frontend:** React + TypeScript dashboard with role-based pages for chat, overview, models and approvals.
 - **CI:** GitHub Actions runs the backend security tests, OPA policy tests and the dashboard build.
 
+## Screenshots
+
+**Every answer shows the governance checks it passed.** Alice (support
+representative) asks about an order: the approved model routes it to the
+order agent, and the customer's name and email come back masked.
+
+![Chat answer with the passed-checks chain](docs/screenshots/02-chat-answer.jpg)
+
+**Blocked requests show where the chain broke.** Alice is not allowed to
+reach the admin agent, and a prompt injection never reaches the model.
+
+![Blocked requests with the broken chain](docs/screenshots/02-chat-blocked.jpg)
+
+| Governance overview (admin) | Models (admin) |
+|---|---|
+| ![Overview with kill switch and request outcomes](docs/screenshots/03-overview.jpg) | ![Production model and registered versions](docs/screenshots/04-models.jpg) |
+
+| Human approvals (admin) | Sign-in (Keycloak, PKCE) |
+|---|---|
+| ![Approvals with separation of duties](docs/screenshots/05-approvals.jpg) | ![Sign-in page](docs/screenshots/01-sign-in.jpg) |
+
 ## Architecture
 
 See [System architecture](docs/architecture.md).
+
+## Project structure
+
+```text
+config/                  Non-secret configuration (YAML, validated at startup)
+  settings.yaml          Agent runtime: model gateway, chat, audit, monitoring
+  guardrails.yaml        Prompt-injection and PII patterns
+  model-governance/      Model card and approval policy (shared by the
+                         offline pipeline and the runtime gateway)
+agent/                   FastAPI agent, LangGraph agents, governance clients
+dashboard/               React + TypeScript frontend (nginx)
+model-governance/        Register, evaluate, promote and monitor LLMs (MLflow)
+runtime-governance/agt/  Microsoft AGT runtime policy service
+policy/policies/         OPA Rego policies and their tests
+data-governance/         PostgreSQL seed data and OpenMetadata PII tagging
+identity/                Keycloak realm and SPIRE configuration
+migrations/              SQL migrations (approvals, audit log, kill switch)
+operations/              Langfuse network overlay
+tests/                   End-to-end tests against the running stack
+docs/                    Architecture and screenshots
+```
+
+## Configuration
+
+Secrets live in `.env` (see `.env.example`). Everything else is in
+`config/`:
+
+| File | What it controls |
+|---|---|
+| `config/settings.yaml` | Evaluation freshness limit, registry timeouts, chat message length, audited endpoints, monitoring window and alert thresholds |
+| `config/guardrails.yaml` | Prompt-injection patterns, the email pattern, internal-prompt markers |
+| `config/model-governance/model_card.yaml` | The model, its candidate versions and risk tiers; also the only models the runtime may call |
+| `config/model-governance/approval_policy.yaml` | Evaluation thresholds the promotion gate enforces |
+
+`agent/config.py` validates these files when the agent starts: an unknown
+key, a wrong type, an invalid regex or a mismatched model name stops the
+agent instead of silently weakening a control. The folder is mounted into
+the containers, so after editing a file restart the agent:
+
+```bash
+docker compose restart agent
+```
 
 ## Technology stack
 
@@ -131,11 +194,3 @@ cd dashboard && npm ci && npm run build
 - **Chat returns 503 "Production model blocked: evaluation evidence is older than 48 hours":**
   run `monitor_model.py` (daily) or re-approve the model.
 
-## Limitations
-
-- Local prototype with synthetic data; not hardened for internet-facing production.
-- Refund and customer deletion requests are approved in simulation only.
-- Keycloak's direct password grant stays enabled for the automated tests; the dashboard itself uses Authorization Code + PKCE.
-- The audit log is tamper-evident, not tamper-proof: resisting a full chain rewrite needs externally anchored checkpoints.
-- Pattern-based guardrails and an 11-case evaluation suite reduce selected risks but cannot guarantee AI safety.
-- Compliance control mapping and evidence reports (EU AI Act, NIST AI RMF, ISO/IEC 42001) are not implemented yet.

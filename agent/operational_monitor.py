@@ -13,16 +13,18 @@ from statistics import mean
 from sqlalchemy import text
 
 from agent.audit import verify_chain
+from agent.config import get_config
 from agent.db import get_engine
 from agent.operations import get_operational_state
 
-WINDOW_HOURS = 24
-AGENT_PATH = "/agent/chat"
+# Window and alert thresholds live in config/settings.yaml.
+_MONITORING = get_config().settings.monitoring
 
-# Alert thresholds (prototype values).
-MAX_FAILURE_RATE = 0.05
-MAX_REJECTION_RATE = 0.20
-MIN_REQUESTS_FOR_RATES = 10
+WINDOW_HOURS = _MONITORING.window_hours
+AGENT_PATH = _MONITORING.agent_path
+MAX_FAILURE_RATE = _MONITORING.max_failure_rate
+MAX_REJECTION_RATE = _MONITORING.max_rejection_rate
+MIN_REQUESTS_FOR_RATES = _MONITORING.min_requests_for_rates
 
 
 def load_events(cutoff):

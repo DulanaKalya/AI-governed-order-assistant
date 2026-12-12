@@ -1,0 +1,37 @@
+# ShopEase agent runtime settings.
+#
+# Non-secret configuration only: credentials and service URLs come from .env
+# and docker-compose.yml. The model name, approval policy version and the
+# allowed models are read from config/model-governance/ so they are defined
+# once for both the offline pipeline and the runtime gateway.
+
+model_gateway:
+  # Monitoring evidence older than this blocks inference (monitor_model.py
+  # refreshes it).
+  max_evaluation_age_hours: 48
+  # Tolerated clock difference before a timestamp counts as "in the future".
+  clock_skew_minutes: 5
+  registry_timeout_seconds: 5
+  # Safety cap on MLflow result pages (fail closed beyond it).
+  registry_max_pages: 20
+
+chat:
+  max_message_length: 500
+
+audit:
+  # Requests under these paths are written to the hash-chained audit log.
+  audited_prefixes:
+    - /agent/
+    - /model/
+    - /approvals
+    - /ops/
+    - /authorize
+    - /orders/
+
+monitoring:
+  window_hours: 24
+  agent_path: /agent/chat
+  # Alert thresholds (prototype values).
+  max_failure_rate: 0.05
+  max_rejection_rate: 0.20
+  min_requests_for_rates: 10

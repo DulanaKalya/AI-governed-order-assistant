@@ -4,17 +4,16 @@ from pathlib import Path
 
 import mlflow
 import mlflow.pyfunc
-import yaml
 from mlflow.exceptions import MlflowException
 from mlflow.models import ModelSignature
 from mlflow.tracking import MlflowClient
 from mlflow.types import ColSpec, Schema
 
 from agent.llm_client import chat
+from governance_config import load_model_card
 
-MODEL_NAME = "shopease-support-model"
+MODEL_NAME = load_model_card()["model_name"]
 EXPERIMENT_NAME = "shopease-model-registry"
-CARD_PATH = Path(__file__).with_name("model_card.yaml")
 
 # The agent package is shipped with each registered model so the wrapper
 # can be loaded and executed outside this container.
@@ -159,8 +158,7 @@ def register_candidate(client, card, candidate):
 
 def main():
 
-    with open(CARD_PATH, encoding="utf-8") as file:
-        card = yaml.safe_load(file)
+    card = load_model_card()
 
     mlflow.set_experiment(EXPERIMENT_NAME)
 

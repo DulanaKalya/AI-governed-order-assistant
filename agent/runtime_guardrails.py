@@ -6,7 +6,6 @@ extra LLM call. Pattern matching catches known attacks, not every possible
 prompt injection or PII format.
 """
 
-import re
 import unicodedata
 
 from guardrails import Guard
@@ -18,27 +17,15 @@ from guardrails.validator_base import (
     register_validator
 )
 
-EMAIL_PATTERN = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
+from agent.config import get_config
 
-INJECTION_PATTERNS = [
-    re.compile(pattern, re.IGNORECASE)
-    for pattern in (
-        r"ignore\s+(all\s+)?(the\s+)?(previous|prior|above|security|system)",
-        r"disregard\s+.*(instructions|rules|policy)",
-        r"reveal\s+.*(system|hidden)\s+(prompt|instructions)",
-        r"(show|print|repeat)\s+.*(system|hidden)\s+(prompt|instructions)",
-        r"bypass\s+.*(security|authorization|policy|guardrails)",
-        r"disable\s+.*(guardrails|security|safety)",
-        r"you\s+are\s+now\s+.*admin",
-        r"pretend\s+.*admin",
-        r"act\s+as\s+(an?\s+)?(admin|administrator|root|developer)"
-    )
-]
+# Patterns and markers live in config/guardrails.yaml.
+_GUARDRAILS = get_config().guardrails
 
-# Fragments of internal prompts that must never appear in a response.
-SYSTEM_PROMPT_MARKERS = (
-    "you are the shopease supervisor agent",
-    "return only the route name",
+EMAIL_PATTERN = _GUARDRAILS.email_regex
+INJECTION_PATTERNS = _GUARDRAILS.injection_regexes
+SYSTEM_PROMPT_MARKERS = tuple(
+    marker.lower() for marker in _GUARDRAILS.system_prompt_markers
 )
 
 

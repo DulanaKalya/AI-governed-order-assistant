@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+from agent.config import get_config
 from agent.operations import require_agent_enabled
 from agent.policy_client import authorize_model
 from agent.telemetry import observed_chat
@@ -20,21 +21,22 @@ MLFLOW_URL = os.getenv(
     "http://mlflow:5000"
 ).rstrip("/")
 
-MODEL_NAME = "shopease-support-model"
-APPROVAL_POLICY_VERSION = "1.0"
+# From config/: the model card and approval policy define the model name,
+# the policy version and the only models the runtime may ever call.
+_CONFIG = get_config()
+_GATEWAY = _CONFIG.settings.model_gateway
 
-ALLOWED_MODELS = {
-    ("groq", "openai/gpt-oss-20b"),
-    ("openai", "gpt-4o-mini")
-}
+MODEL_NAME = _CONFIG.model_name
+APPROVAL_POLICY_VERSION = _CONFIG.approval_policy.policy_version
+ALLOWED_MODELS = _CONFIG.allowed_models
 
 # Evidence must be refreshed by monitor_model.py at least this often.
-MAX_EVALUATION_AGE_HOURS = 48
+MAX_EVALUATION_AGE_HOURS = _GATEWAY.max_evaluation_age_hours
 MAX_EVALUATION_AGE = timedelta(hours=MAX_EVALUATION_AGE_HOURS)
-CLOCK_SKEW = timedelta(minutes=5)
+CLOCK_SKEW = timedelta(minutes=_GATEWAY.clock_skew_minutes)
 
-REQUEST_TIMEOUT = 5
-MAX_PAGES = 20
+REQUEST_TIMEOUT = _GATEWAY.registry_timeout_seconds
+MAX_PAGES = _GATEWAY.registry_max_pages
 
 
 class ModelGovernanceError(Exception):

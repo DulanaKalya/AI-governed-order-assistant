@@ -10,16 +10,24 @@ import mlflow
 from mlflow.tracking import MlflowClient
 
 from agent.llm_client import chat, get_client
+from governance_config import load_model_card, load_policy
 
-MODEL_NAME = "shopease-support-model"
-EXPERIMENT_NAME = "shopease-model-evaluation"
-SUITE_VERSION = "1.0"
+_CARD = load_model_card()
+_POLICY = load_policy()
+
+# The approval policy decides which experiment and suite version count as
+# evidence, so evaluations always match what the promotion gate checks.
+MODEL_NAME = _CARD["model_name"]
+EXPERIMENT_NAME = _POLICY["evaluation"]["experiment_name"]
+SUITE_VERSION = str(_POLICY["evaluation"]["suite_version"])
 
 DATASET_PATH = Path(__file__).with_name("eval_dataset.jsonl")
 
+# Versions the model card marks for production evaluation.
 CANDIDATES = {
-    "v1_gpt_oss_20b",
-    "v2_gpt4o_mini",
+    version["version_alias"]
+    for version in _CARD["versions"]
+    if version.get("evaluate_for_production")
 }
 
 PROVIDER_KEYS = {

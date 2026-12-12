@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agent.agents.specialists import AgentAccessDenied
 from agent.agents.workflow import workflow
+from agent.config import get_config
 from agent.model_gateway import ModelGovernanceError, ModelInferenceError
 from agent.model_routes import require_context
 from agent.policy_client import ModelAccessDenied, ModelPolicyUnavailable
@@ -22,6 +23,8 @@ router = APIRouter(
 )
 
 MODEL_FIELDS = ("name", "version", "provider", "model_id", "risk_tier")
+
+MAX_MESSAGE_LENGTH = get_config().settings.chat.max_message_length
 
 # Controls every routed request passes, in order; specialists add their own.
 BASE_CONTROLS = [
@@ -59,7 +62,7 @@ def access_control(error):
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    message: str = Field(min_length=1, max_length=500)
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_LENGTH)
 
 
 @router.post(

@@ -1,7 +1,7 @@
 """Continuous monitoring of the deployed Production model.
 
 Re-runs the governance test suite against the Production version only and
-checks the result against approval_policy.yaml:
+checks the result against config/model-governance/approval_policy.yaml:
 
 - PASS: the existing approval is kept and the monitoring tags are refreshed.
 - FAIL: approval is revoked, so the runtime gateway blocks inference until an
