@@ -1,6 +1,6 @@
 import jwt
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from agent.keycloak_auth import verify_token
@@ -9,6 +9,7 @@ security = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     if credentials is None:
@@ -33,6 +34,9 @@ def get_current_user(
             detail="Invalid or expired access token",
             headers={"WWW-Authenticate": "Bearer"}
         )
+
+    # Lets the audit middleware attribute the request to the verified user.
+    request.state.actor = claims.get("preferred_username")
 
     return {
         "user_id": claims["sub"],

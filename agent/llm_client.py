@@ -25,7 +25,14 @@ def get_client(provider):
     raise ValueError(f"Unsupported provider: {provider}")
 
 
-def chat(provider, model_id, prompt, system=None, temperature=None):
+def chat(
+    provider,
+    model_id,
+    prompt,
+    system=None,
+    temperature=None,
+    return_usage=False
+):
 
     client = get_client(provider)
 
@@ -53,4 +60,17 @@ def chat(provider, model_id, prompt, system=None, temperature=None):
         **options
     )
 
-    return (response.choices[0].message.content or "").strip()
+    answer = (response.choices[0].message.content or "").strip()
+
+    if return_usage:
+        usage = {}
+
+        if response.usage is not None:
+            usage = {
+                "input": response.usage.prompt_tokens,
+                "output": response.usage.completion_tokens
+            }
+
+        return answer, usage
+
+    return answer

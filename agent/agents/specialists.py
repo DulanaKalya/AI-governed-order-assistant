@@ -1,17 +1,24 @@
 """Specialist agents.
 
-Every operation is authorized by OPA first. Specialists answer from
-templates: raw database records are never sent to the LLM. Refunds and
-purges are authorization-only demonstrations: nothing is changed.
+Every operation passes the kill switch, OPA (who may act) and AGT (how the
+tool may run). Specialists answer from templates: raw database records are
+never sent to the LLM. Refunds and purges only create pending approval
+requests for independent human review; nothing is executed.
 """
 
 import re
 
 from agent.agents.state import AgentState
+from agent.agt_client import check_agt
+from agent.approvals import create_approval
 from agent.data_governance import DataAccessDenied, get_governed_order
+from agent.db import fetch_one
+from agent.operations import require_agent_enabled
 from agent.policy_client import authorize_tool
 
-ORDER_ID_PATTERN = re.compile(r"\border\s*(?:id|number|no\.?)?\s*#?\s*(\d+)", re.I)
+ORDER_ID_PATTERN = re.compile(
+    r"\border\s*(?:id|number|no\.?)?\s*[:#]?\s*(\d+)\b", re.I
+)
 
 
 class AgentAccessDenied(Exception):
@@ -19,6 +26,8 @@ class AgentAccessDenied(Exception):
 
 
 def require_permission(state, action):
+
+    require_agent_enabled()
 
     decision = authorize_tool(
         state["role"],
@@ -30,11 +39,16 @@ def require_permission(state, action):
         raise AgentAccessDenied(f"Access denied for action: {action}")
 
 
+def extract_order_ids(message):
+
+    return {int(order_id) for order_id in ORDER_ID_PATTERN.findall(message)}
+
+
 def extract_order_id(message):
 
-    match = ORDER_ID_PATTERN.search(message)
+    order_ids = extract_order_ids(message)
 
-    return int(match.group(1)) if match else None
+    return order_ids.pop() if len(order_ids) == 1 else None
 
 
 def authorize_route(state: AgentState):
@@ -51,13 +65,14 @@ def authorize_route(state: AgentState):
 def order_agent(state: AgentState):
 
     require_permission(state, "get_order")
+    check_agt("get_order", "read")
 
     order_id = extract_order_id(state["message"])
 
     if order_id is None:
         return {
-            "status": "needs_information",
-            "answer": "Please provide the order number, for example: order 1."
+            "status": "clarification_required",
+            "answer": "Please provide a single order number, for example: order 1."
         }
 
     try:
@@ -90,16 +105,33 @@ def order_agent(state: AgentState):
 def billing_agent(state: AgentState):
 
     require_permission(state, "issue_refund")
+    check_agt("issue_refund", "request")
 
     order_id = extract_order_id(state["message"])
-    target = f" for order {order_id}" if order_id else ""
+
+    if order_id is None:
+        return {
+            "status": "clarification_required",
+            "answer": "Please provide a single order ID."
+        }
+
+    if fetch_one(
+        "SELECT 1 AS found FROM orders WHERE order_id = :order_id",
+        {"order_id": order_id}
+    ) is None:
+        return {
+            "status": "not_found",
+            "answer": f"Order {order_id} was not found."
+        }
+
+    approval = create_approval("issue_refund", state["username"], order_id)
 
     return {
         "status": "approval_required",
-        "data": {"order_id": order_id},
+        "data": approval,
         "answer": (
-            f"Refund authorization granted{target}. Additional approval is "
-            "required. No refund has been issued."
+            f"Refund request for order {order_id} submitted for review. "
+            "No refund has been issued."
         )
     }
 
@@ -107,12 +139,16 @@ def billing_agent(state: AgentState):
 def admin_agent(state: AgentState):
 
     require_permission(state, "purge_customer_data")
+    check_agt("purge_customer_data", "request")
+
+    approval = create_approval("purge_customer_data", state["username"])
 
     return {
         "status": "approval_required",
+        "data": approval,
         "answer": (
-            "Administrative authorization granted. "
-            "No customer records have been deleted."
+            "Administrative request submitted for review by another "
+            "administrator. No customer records have been deleted."
         )
     }
 

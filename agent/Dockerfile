@@ -14,6 +14,13 @@ RUN pip install --no-cache-dir -r agent/requirements.txt
 
 COPY agent/ agent/
 
+# Guardrails AI sends usage telemetry to its hub unless ~/.guardrailsrc
+# disables it. Keep all validation local: no metrics, no remote inference.
+ENV HOME=/home/agent
+RUN mkdir -p /home/agent \
+    && printf 'enable_metrics=false\nuse_remote_inferencing=false\n' > /home/agent/.guardrailsrc \
+    && chmod 0444 /home/agent/.guardrailsrc
+
 USER 10001:10001
 
 EXPOSE 8000

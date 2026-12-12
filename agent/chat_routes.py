@@ -1,6 +1,7 @@
-import re
+import json
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent.agents.specialists import AgentAccessDenied
@@ -8,15 +9,17 @@ from agent.agents.workflow import workflow
 from agent.model_gateway import ModelGovernanceError, ModelInferenceError
 from agent.model_routes import require_context
 from agent.policy_client import ModelAccessDenied, ModelPolicyUnavailable
+from agent.runtime_guardrails import (
+    GuardrailViolation,
+    validate_input,
+    validate_output
+)
+from agent.telemetry import agent_trace
 
 router = APIRouter(
     prefix="/agent",
     tags=["ShopEase AI Agent"]
 )
-
-# Basic screening only, so email addresses are not sent to the LLM provider.
-# Not a complete PII or prompt-injection defence (Guardrails come next).
-EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 MODEL_FIELDS = ("name", "version", "provider", "model_id", "risk_tier")
 
@@ -38,19 +41,48 @@ def chat(request: ChatRequest, context: dict = Depends(require_context)):
     if not message:
         raise HTTPException(status_code=422, detail="Message is empty")
 
-    if EMAIL_PATTERN.search(message):
-        raise HTTPException(
-            status_code=400,
-            detail="Do not include personal information such as email addresses"
+    try:
+        # Input guardrails run before any LLM call.
+        validate_input(message)
+
+        with agent_trace() as trace:
+
+            # Recorded up front so failed and blocked runs are attributed too.
+            if trace is not None:
+                trace.update(metadata={"role": context["role"]})
+
+            result = workflow.invoke({
+                "message": message,
+                "username": context["username"],
+                "role": context["role"],
+                "spiffe_id": context["spiffe_id"]
+            })
+
+            if trace is not None:
+                trace.update(
+                    metadata={
+                        "role": context["role"],
+                        "agent": result.get("route"),
+                        "status": result.get("status")
+                    }
+                )
+
+        # Output guardrails check everything returned to the caller.
+        validate_output(
+            json.dumps(
+                jsonable_encoder({
+                    "answer": result.get("answer"),
+                    "data": result.get("data")
+                })
+            )
         )
 
-    try:
-        state = workflow.invoke({
-            "message": message,
-            "username": context["username"],
-            "role": context["role"],
-            "spiffe_id": context["spiffe_id"]
-        })
+    except HTTPException:
+        # Kill switch, AGT and approval errors already carry their status.
+        raise
+
+    except GuardrailViolation as error:
+        raise HTTPException(status_code=400, detail=str(error))
 
     except (AgentAccessDenied, ModelAccessDenied) as error:
         raise HTTPException(status_code=403, detail=str(error))
@@ -68,13 +100,13 @@ def chat(request: ChatRequest, context: dict = Depends(require_context)):
         )
 
     response = {
-        "agent": state["route"],
-        "status": state["status"],
-        "answer": state["answer"],
-        "model": {key: state["model"].get(key) for key in MODEL_FIELDS}
+        "agent": result["route"],
+        "status": result["status"],
+        "answer": result["answer"],
+        "model": {key: result["model"].get(key) for key in MODEL_FIELDS}
     }
 
-    if state.get("data") is not None:
-        response["data"] = state["data"]
+    if result.get("data") is not None:
+        response["data"] = result["data"]
 
     return response

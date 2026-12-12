@@ -11,8 +11,9 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from agent.llm_client import chat
+from agent.operations import require_agent_enabled
 from agent.policy_client import authorize_model
+from agent.telemetry import observed_chat
 
 MLFLOW_URL = os.getenv(
     "MLFLOW_TRACKING_URI",
@@ -250,12 +251,15 @@ def governed_chat(prompt, *, role, spiffe_id, system=None):
     """Call the approved Production model after MLflow approval and OPA
     authorization; callers cannot choose a model."""
 
+    # Kill switch first: a suspended agent makes no registry, policy or
+    # provider calls at all.
+    require_agent_enabled()
+
     model = get_authorized_model(role=role, spiffe_id=spiffe_id)
 
     try:
-        answer = chat(
-            provider=model["provider"],
-            model_id=model["model_id"],
+        answer = observed_chat(
+            model=model,
             prompt=prompt,
             system=system
         )

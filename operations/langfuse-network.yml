@@ -1,0 +1,24 @@
+# Overlay for the upstream Langfuse compose file (../langfuse-infra):
+#   - joins langfuse-web to the network shared with the ShopEase agent
+#   - binds every published port to localhost only (upstream publishes
+#     3000, 9090 and 3031 on all interfaces)
+services:
+  langfuse-web:
+    networks:
+      - default
+      - shopease-observability
+    ports: !override
+      - 127.0.0.1:3000:3000
+
+  minio:
+    ports: !override
+      - 127.0.0.1:9090:9000
+      - 127.0.0.1:9091:9001
+
+  langfuse-ai-gateway:
+    ports: !override
+      - 127.0.0.1:${LANGFUSE_AI_GATEWAY_PORT:-3031}:${LANGFUSE_AI_GATEWAY_PORT:-3031}
+
+networks:
+  shopease-observability:
+    external: true

@@ -9,3 +9,6 @@ psycopg2-binary==2.9.10
 openai==1.57.4
 httpx==0.27.2
 langgraph==0.2.60
+guardrails-ai==0.6.7
+langfuse==4.9.0
+pytest==8.3.4

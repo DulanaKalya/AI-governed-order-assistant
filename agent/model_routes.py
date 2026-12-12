@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from agent.auth import get_current_user, get_shopease_role
 from agent.model_gateway import (
@@ -23,10 +23,12 @@ SMOKE_TEST_SYSTEM = (
 SMOKE_TEST_PROMPT = "Order 1001 has status shipped. What is its status?"
 
 
-def require_context(user: dict = Depends(get_current_user)):
+def require_context(request: Request, user: dict = Depends(get_current_user)):
     """Verified Keycloak role plus the SPIRE-verified workload identity."""
 
     role = get_shopease_role(user)
+
+    request.state.actor_role = role
 
     try:
         spiffe_id = get_workload_identity()

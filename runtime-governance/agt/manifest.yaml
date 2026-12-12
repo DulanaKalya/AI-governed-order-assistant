@@ -1,0 +1,34 @@
+agent_control_specification_version: "0.4.0-alpha.1"
+
+metadata:
+  name: shopease-runtime-governance
+
+policies:
+  tool_policy:
+    type: rego
+    bundle: ./policy
+    query: data.shopease_runtime.verdict
+
+intervention_points:
+  pre_tool_call:
+    policy_target: $.tool_call.args
+    policy_target_kind: tool_args
+    tool_name_from: $.tool_call.name
+    policy:
+      id: tool_policy
+
+tools:
+  get_order:
+    type: Tool
+    id: get_order
+    clearance: internal
+
+  issue_refund:
+    type: Tool
+    id: issue_refund
+    clearance: internal
+
+  purge_customer_data:
+    type: Tool
+    id: purge_customer_data
+    clearance: internal

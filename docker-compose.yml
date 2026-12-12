@@ -68,6 +68,12 @@ services:
       MLFLOW_TRACKING_URI: http://mlflow:5000
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
+    networks:
+      - default
+      - shopease-observability
     volumes:
       - spire-socket:/run/spire/sockets:ro
     ports:
@@ -79,6 +85,7 @@ services:
       - app-db
       - openmetadata-server
       - mlflow
+      - agt
 
   
   app-db:
@@ -192,6 +199,12 @@ services:
     ports:
       - "127.0.0.1:5000:5000"
 
+  agt:
+    build:
+      context: ./runtime-governance/agt
+      args:
+        AGT_COMMIT: ${AGT_COMMIT:?Set AGT_COMMIT in .env}
+
   model-governance:
     build:
       context: .
@@ -214,3 +227,7 @@ volumes:
   om-mysql-data:
   om-elasticsearch-data:
   mlflow-data:
+
+networks:
+  shopease-observability:
+    external: true

@@ -10,6 +10,9 @@ from agent.data_governance import (
 )
 from agent.model_routes import router as model_router
 from agent.chat_routes import router as chat_router
+from agent.approval_routes import router as approval_router
+from agent.operations_routes import router as operations_router
+from agent.audit_middleware import governance_audit_middleware
 
 app = FastAPI(
     title="ShopEase AI Agent",
@@ -18,6 +21,10 @@ app = FastAPI(
 
 app.include_router(model_router)
 app.include_router(chat_router)
+app.include_router(approval_router)
+app.include_router(operations_router)
+
+app.middleware("http")(governance_audit_middleware)
 
 
 @app.get("/health")
