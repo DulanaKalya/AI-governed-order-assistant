@@ -1,4 +1,4 @@
-# ShopEase — AI Governance Platform
+# ShopEase: AI Governance Platform
 
 An end-to-end AI governance prototype for a multi-agent e-commerce
 customer-support assistant. Every request passes identity, content, model,
