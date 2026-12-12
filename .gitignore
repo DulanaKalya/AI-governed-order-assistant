@@ -1,7 +1,23 @@
+# Secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+identity/spire/agent.conf
+
+# Python
 .venv/
+venv/
 __pycache__/
+.pytest_cache/
 *.pyc
 
-identity/spire/agent.conf
-identity/spire/bundle.pem
+# Frontend
+node_modules/
+dashboard/dist/
+*.tsbuildinfo
+
+# Generated reports
+compliance/generated/

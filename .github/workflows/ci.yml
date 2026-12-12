@@ -1,0 +1,95 @@
+name: ShopEase Governance CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - develop
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  backend-tests:
+    name: Backend security tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: agent/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r agent/requirements.txt
+
+      - name: Validate dependency compatibility
+        run: pip check
+
+      - name: Validate Python syntax
+        run: |
+          python -m compileall -q agent
+          python -m compileall -q model-governance
+          python -m compileall -q runtime-governance
+
+      # Guardrails AI sends usage telemetry unless ~/.guardrailsrc disables it.
+      - name: Disable Guardrails telemetry
+        run: printf 'enable_metrics=false\nuse_remote_inferencing=false\n' > ~/.guardrailsrc
+
+      - name: Run isolated security tests
+        run: python -m pytest -p no:cacheprovider agent/tests -v
+
+  policy-tests:
+    name: OPA policy tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Rego unit tests
+        run: >
+          docker run --rm
+          -v "${{ github.workspace }}/policy/policies:/policies:ro"
+          openpolicyagent/opa:0.68.0 test /policies -v
+
+  frontend-build:
+    name: Dashboard type check and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install dashboard dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type check and build
+        run: npm run build
+
+      - name: Check production dependencies for known vulnerabilities
+        run: npm audit --omit=dev --audit-level=high

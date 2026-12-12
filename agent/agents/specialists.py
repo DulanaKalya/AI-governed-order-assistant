@@ -22,7 +22,10 @@ ORDER_ID_PATTERN = re.compile(
 
 
 class AgentAccessDenied(Exception):
-    pass
+
+    def __init__(self, message, action=None):
+        super().__init__(message)
+        self.action = action
 
 
 def require_permission(state, action):
@@ -36,7 +39,7 @@ def require_permission(state, action):
     )
 
     if not isinstance(decision, dict) or decision.get("allow") is not True:
-        raise AgentAccessDenied(f"Access denied for action: {action}")
+        raise AgentAccessDenied(f"Access denied for action: {action}", action)
 
 
 def extract_order_ids(message):
@@ -83,7 +86,7 @@ def order_agent(state: AgentState):
         )
 
     except DataAccessDenied as error:
-        raise AgentAccessDenied(str(error)) from error
+        raise AgentAccessDenied(str(error), "data_access") from error
 
     if order is None:
         return {

@@ -8,6 +8,9 @@ from sqlalchemy import text
 
 from agent.db import get_engine
 
+# Tells clients which governance control stopped a request.
+KILL_SWITCH = {"X-Governance-Control": "kill_switch"}
+
 
 def get_operational_state():
 
@@ -35,11 +38,15 @@ def require_agent_enabled():
         raise
 
     except Exception:
-        raise HTTPException(503, "Operational state unavailable")
+        raise HTTPException(
+            503, "Operational state unavailable", headers=KILL_SWITCH
+        )
 
     if state["enabled"] is not True:
         raise HTTPException(
-            503, "AI agent execution is suspended by an administrator"
+            503,
+            "AI agent execution is suspended by an administrator",
+            headers=KILL_SWITCH
         )
 
 

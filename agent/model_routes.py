@@ -5,7 +5,9 @@ from agent.model_gateway import (
     ModelGovernanceError,
     ModelInferenceError,
     get_authorized_model,
-    governed_chat
+    get_model_versions,
+    governed_chat,
+    version_tags
 )
 from agent.policy_client import ModelAccessDenied, ModelPolicyUnavailable
 from agent.workload_identity import get_workload_identity
@@ -36,7 +38,8 @@ def require_context(request: Request, user: dict = Depends(get_current_user)):
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail="Workload identity unavailable"
+            detail="Workload identity unavailable",
+            headers={"X-Governance-Control": "identity"}
         )
 
     return {
@@ -103,3 +106,40 @@ def model_smoke_test(context: dict = Depends(require_context)):
         **result,
         "prompt": SMOKE_TEST_PROMPT
     }
+
+
+REGISTRY_TAGS = (
+    "provider", "model_id", "risk_tier", "approval_status", "approved_by",
+    "approved_at", "monitor_status", "monitor_checked_at", "revocation_reason"
+)
+
+
+@router.get(
+    "/registry",
+    summary="All registered model versions and their governance tags (admins)"
+)
+def model_registry(context: dict = Depends(require_context)):
+
+    if context["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Administrator required")
+
+    try:
+        versions = get_model_versions()
+
+    except ModelGovernanceError as error:
+        raise governance_http_error(error)
+
+    return sorted(
+        (
+            {
+                "version": version.get("version"),
+                "stage": version.get("current_stage"),
+                "status": version.get("status"),
+                **{key: version_tags(version).get(key) for key in REGISTRY_TAGS}
+            }
+            for version in versions
+            if isinstance(version, dict)
+        ),
+        key=lambda item: int(item["version"] or 0),
+        reverse=True
+    )

@@ -172,3 +172,26 @@ def test_audit_hash_detects_tampering():
     tampered = calculate_hash(GENESIS_HASH, '{"actor":"alice","status_code":403}')
     assert original != tampered
     assert len(original) == 64
+
+
+# ---- Control reporting for the dashboard ---------------------------------
+
+@pytest.mark.parametrize("action, control", [
+    ("route:admin_agent", "route_policy"),
+    ("purge_customer_data", "tool_policy"),
+    ("data_access", "data_masking"),
+    (None, "tool_policy"),
+])
+def test_denials_name_the_blocking_control(action, control):
+    from agent.chat_routes import access_control
+
+    assert access_control(AgentAccessDenied("denied", action)) == control
+
+
+def test_success_controls_follow_evaluation_order():
+    from agent.chat_routes import BASE_CONTROLS, SPECIALIST_CONTROLS
+
+    assert BASE_CONTROLS[:3] == ["identity", "guardrails_input", "kill_switch"]
+    assert "data_masking" in SPECIALIST_CONTROLS["order_agent"]
+    assert "human_approval" in SPECIALIST_CONTROLS["billing_agent"]
+    assert SPECIALIST_CONTROLS["unsupported"] == []
